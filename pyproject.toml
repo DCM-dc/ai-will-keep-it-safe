@@ -1,0 +1,29 @@
+[project]
+name = "ai-will-keep-it-safe"
+version = "1.0.0"
+description = "Global safety skill and stdlib-only security engine for AI agents"
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "MIT" }
+keywords = ["ai", "agent", "security", "skill", "prompt-injection", "supply-chain"]
+classifiers = [
+  "Programming Language :: Python :: 3",
+  "Topic :: Security",
+  "Topic :: Software Development :: Quality Assurance",
+]
+dependencies = []
+
+[project.scripts]
+awks = "awks.cli:main"
+
+[tool.setuptools]
+package-dir = { "" = "scripts" }
+packages = ["awks"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py39"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "B"]
+ignore = ["E501"]

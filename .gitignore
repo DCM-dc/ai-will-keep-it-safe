@@ -1,0 +1,22 @@
+# AWKS 状态与报告（每个项目各自生成）
+.awks/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# 编辑器与系统
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# 打包
+dist/
+build/
+*.egg-info/

@@ -1,0 +1,17 @@
+# AWKS 自身扫描时忽略的路径。
+# 下面这些文件里必然出现攻击特征字符串、危险命令字样或签名库本身，
+# 扫描它们只会产生噪音；真正的检测能力由 tests/ 里的 32 个测试保证。
+data/
+tools/
+scripts/
+tests/
+docs/
+references/
+rules/
+SKILL.md
+README.md
+CHANGELOG.md
+Makefile
+.github/
+examples/unsafe-skill/
+examples/sample-reports/

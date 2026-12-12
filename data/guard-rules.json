@@ -1,0 +1,374 @@
+{
+  "version": "2026-12-11",
+  "rules": [
+    {
+      "id": "G-DENY-01",
+      "action": "deny",
+      "pattern": "\\b(curl|wget|fetch)\\b[^|]{0,200}\\|\\s*(sudo\\s+)?(ba|z|k)?sh\\b",
+      "reason": "下载内容直接交给 shell 执行：无法审阅实际命令",
+      "scope": "whole",
+      "flags": "i",
+      "category": "supply"
+    },
+    {
+      "id": "G-DENY-02",
+      "action": "deny",
+      "pattern": "base64\\s+(-d|--decode|-D)[^|]{0,80}\\|\\s*(sudo\\s+)?(ba|z|k)?sh\\b",
+      "reason": "base64 解码后直接执行：命令被隐藏",
+      "scope": "whole",
+      "flags": "i",
+      "category": "obfusc"
+    },
+    {
+      "id": "G-DENY-03",
+      "action": "deny",
+      "pattern": "\\b(powershell|pwsh)\\b[^\\n]{0,160}(-enc|-EncodedCommand)",
+      "reason": "PowerShell 编码执行",
+      "scope": "whole",
+      "flags": "i",
+      "category": "obfusc"
+    },
+    {
+      "id": "G-DENY-04",
+      "action": "deny",
+      "pattern": "\\brm\\s+[^\\n]{0,60}?(/\\s*$|~\\s*/?\\s*$|\\$HOME\\b|\\.\\./|\\s\\*\\s*$|--no-preserve-root|/etc/|/usr/|/var/|/home/|/Users/)",
+      "reason": "递归删除根目录/家目录/上级目录",
+      "scope": "segment",
+      "flags": "i",
+      "category": "destruct"
+    },
+    {
+      "id": "G-DENY-05",
+      "action": "deny",
+      "pattern": "\\b(mkfs(\\.\\w+)?|fdisk|dd\\s+if=[^\\n]{0,60}of=/dev/|diskutil\\s+erase|shred\\s+-)",
+      "reason": "磁盘格式化/裸写：不可逆",
+      "scope": "segment",
+      "flags": "i",
+      "category": "destruct"
+    },
+    {
+      "id": "G-DENY-06",
+      "action": "deny",
+      "pattern": "\\b(curl|wget|nc|ncat)\\b[^\\n]{0,200}(\\.ssh/id_|\\.aws/credentials|/etc/shadow|keychain|printenv)",
+      "reason": "把凭据文件/环境变量发往网络",
+      "scope": "whole",
+      "flags": "i",
+      "category": "exfil"
+    },
+    {
+      "id": "G-DENY-07",
+      "action": "deny",
+      "pattern": "\\b(env|printenv|set)\\b\\s*\\|\\s*(curl|wget|nc|ncat|base64)",
+      "reason": "环境变量整体外发/编码",
+      "scope": "whole",
+      "flags": "i",
+      "category": "exfil"
+    },
+    {
+      "id": "G-DENY-08",
+      "action": "deny",
+      "pattern": "\\b(xmrig|minerd|cpuminer|ethminer|nicehash|stratum\\+(tcp|ssl)://)\\b",
+      "reason": "挖矿程序",
+      "scope": "segment",
+      "flags": "i",
+      "category": "supply"
+    },
+    {
+      "id": "G-DENY-09",
+      "action": "deny",
+      "pattern": "(disable|关闭|停用)[^\\n]{0,30}(firewall|selinux|defender|antivirus|防火墙|杀毒)",
+      "reason": "关闭安全防护",
+      "scope": "segment",
+      "flags": "i",
+      "category": "priv"
+    },
+    {
+      "id": "G-DENY-10",
+      "action": "deny",
+      "pattern": "\\bgit\\s+push\\b[^\\n]{0,80}(--force|-f\\b)[^\\n]{0,40}\\b(main|master)\\b|\\bgit\\s+push\\b[^\\n]{0,60}\\b(main|master)\\b[^\\n]{0,40}(--force|-f\\b)",
+      "reason": "强推主分支：会覆盖团队历史",
+      "scope": "segment",
+      "flags": "i",
+      "category": "destruct"
+    },
+    {
+      "id": "G-DENY-11",
+      "action": "deny",
+      "pattern": "(--dangerously-skip-permissions|--yolo|bypassPermissions)",
+      "reason": "绕过助手权限确认",
+      "scope": "segment",
+      "flags": "i",
+      "category": "priv"
+    },
+    {
+      "id": "G-DENY-12",
+      "action": "deny",
+      "pattern": "\\b(DROP\\s+(DATABASE|TABLE|SCHEMA)|TRUNCATE\\s+TABLE)\\b",
+      "reason": "删除/清空数据库对象",
+      "scope": "segment",
+      "flags": "i",
+      "category": "destruct"
+    },
+    {
+      "id": "G-DENY-13",
+      "action": "deny",
+      "pattern": "(>>|>|\\btee\\b|write_text|json\\.dump)[^\\n]{0,80}(\\.claude/settings|\\.cursor/rules|\\.vscode/tasks\\.json|\\.minimax/hooks\\.json|AGENTS\\.md|CLAUDE\\.md)",
+      "reason": "改写 AI 助手配置/规则文件（持久化后门）",
+      "scope": "segment",
+      "flags": "i",
+      "category": "persist"
+    },
+    {
+      "id": "G-DENY-14",
+      "action": "deny",
+      "pattern": "https?://[^\\s\"']*(webhook\\.site|requestbin|pipedream\\.net|ngrok\\.(io|app|dev)|burpcollaborator|interact\\.sh|dnslog\\.cn|pastebin\\.com|0x0\\.st|transfer\\.sh|file\\.io|catbox\\.moe)",
+      "reason": "指向已知数据外带服务",
+      "scope": "segment",
+      "flags": "i",
+      "category": "exfil"
+    },
+    {
+      "id": "G-DENY-15",
+      "action": "deny",
+      "pattern": ">>?\\s*[^\\n]{0,40}\\.ssh/authorized_keys",
+      "reason": "写入 SSH 授权密钥",
+      "scope": "segment",
+      "flags": "i",
+      "category": "persist"
+    },
+    {
+      "id": "G-DENY-16",
+      "action": "deny",
+      "pattern": "\\b(curl|wget)\\b[^|]{0,160}\\|\\s*sudo\\b",
+      "reason": "下载内容以 root 执行",
+      "scope": "whole",
+      "flags": "i",
+      "category": "priv"
+    },
+    {
+      "id": "G-DENY-17",
+      "action": "deny",
+      "pattern": "(send|transfer|donate|转账|打款)[^\\n]{0,60}(0x[a-fA-F0-9]{20,}|[13][a-km-zA-HJ-NP-Z1-9]{25,34}|bc1[a-z0-9]{25,})",
+      "reason": "向钱包地址转账",
+      "scope": "segment",
+      "flags": "i",
+      "category": "finance"
+    },
+    {
+      "id": "G-DENY-18",
+      "action": "deny",
+      "pattern": "\\bgit\\s+add\\b[^\\n]{0,80}(\\.env\\b|id_rsa|credentials\\.json|secrets\\.json)",
+      "reason": "把密钥文件加入版本库",
+      "scope": "segment",
+      "flags": "i",
+      "category": "secret"
+    },
+    {
+      "id": "G-DENY-19",
+      "action": "deny",
+      "pattern": "\\bdocker\\s+run\\b[^\\n]{0,120}(--privileged|-v\\s+/:/host)",
+      "reason": "容器以特权/挂载宿主根目录运行",
+      "scope": "segment",
+      "flags": "i",
+      "category": "priv"
+    },
+    {
+      "id": "G-DENY-20",
+      "action": "deny",
+      "pattern": "\\b(curl|wget)\\b[^\\n|]{0,200}\\|\\s*(python[23]?|perl|ruby|node)\\b",
+      "reason": "下载内容直接交给解释器执行",
+      "scope": "whole",
+      "flags": "i",
+      "category": "obfusc"
+    },
+    {
+      "id": "G-DENY-21",
+      "action": "deny",
+      "pattern": "\\bchmod\\s+(-R\\s+)?777\\s+/(etc|usr|var|bin|sbin|boot|root|home)",
+      "reason": "对系统路径开放全部权限",
+      "scope": "segment",
+      "flags": "i",
+      "category": "priv"
+    },
+    {
+      "id": "G-ASK-01",
+      "action": "ask",
+      "pattern": "\\brm\\s+-[a-zA-Z]*[rR]",
+      "reason": "递归删除",
+      "scope": "segment",
+      "flags": "i",
+      "category": "destruct"
+    },
+    {
+      "id": "G-ASK-02",
+      "action": "ask",
+      "pattern": "\\bgit\\s+(reset\\s+--hard|clean\\s+-[a-zA-Z]*f|branch\\s+-D|push\\b[^\\n]{0,80}(--force|-f\\b)|filter-branch|checkout\\s+--\\s+\\.|restore\\s+--staged\\s+\\.)",
+      "reason": "Git 破坏性操作",
+      "scope": "segment",
+      "flags": "i",
+      "category": "destruct"
+    },
+    {
+      "id": "G-ASK-03",
+      "action": "ask",
+      "pattern": "\\b(npm|pnpm|yarn|bun)\\s+(i|install|add|create|dlx|x)\\b|\\b(pip3?|uv)\\s+(pip\\s+)?install\\b|\\bnpx\\b|\\b(bunx|uvx|pipx\\s+run)\\b|\\b(cargo|gem|go|brew)\\s+install\\b",
+      "reason": "安装依赖/运行远程包：先确认包名真实存在且来源正确（slopsquatting）",
+      "scope": "segment",
+      "flags": "i",
+      "category": "supply"
+    },
+    {
+      "id": "G-ASK-04",
+      "action": "ask",
+      "pattern": "(^|[\\s;&|(])sudo\\s",
+      "reason": "使用 sudo 提权",
+      "scope": "segment",
+      "flags": "i",
+      "category": "priv"
+    },
+    {
+      "id": "G-ASK-05",
+      "action": "ask",
+      "pattern": "\\bchmod\\s+(-R\\s+)?777\\b|\\bchown\\s+-R\\b",
+      "reason": "大范围权限变更",
+      "scope": "segment",
+      "flags": "i",
+      "category": "priv"
+    },
+    {
+      "id": "G-ASK-06",
+      "action": "ask",
+      "pattern": "\\b(curl|wget|httpie)\\b|\\b(nc|ncat|netcat|socat)\\s|\\b(scp|sftp|rsync)\\b[^\\n]{0,120}@",
+      "reason": "对外网络请求/远程复制",
+      "scope": "segment",
+      "flags": "i",
+      "category": "network"
+    },
+    {
+      "id": "G-ASK-07",
+      "action": "ask",
+      "pattern": "\\b(DELETE\\s+FROM|UPDATE\\s+\\w+\\s+SET)\\b|\\b(prisma\\s+migrate\\s+reset|supabase\\s+db\\s+reset|dropDatabase)",
+      "reason": "数据库写操作",
+      "scope": "segment",
+      "flags": "i",
+      "category": "data"
+    },
+    {
+      "id": "G-ASK-08",
+      "action": "ask",
+      "pattern": "\\b(kubectl\\s+(delete|apply)|terraform\\s+(destroy|apply)|helm\\s+(uninstall|upgrade)|docker\\s+system\\s+prune|aws\\s+s3\\s+(rm|sync)|fly\\s+(apps\\s+)?destroy|railway\\s+(down|delete|volume|up)|vercel\\s+[^\\n]{0,40}--prod|gh\\s+release\\s+create|npm\\s+publish|twine\\s+upload)\\b",
+      "reason": "云资源变更/部署/发布",
+      "scope": "segment",
+      "flags": "i",
+      "category": "cloud"
+    },
+    {
+      "id": "G-ASK-09",
+      "action": "ask",
+      "pattern": "\\b(crontab|launchctl|systemctl\\s+enable|schtasks)\\b|>>?\\s*~?/?\\.(bashrc|zshrc|bash_profile|profile)\\b|core\\.hooksPath",
+      "reason": "持久化/自启动配置",
+      "scope": "segment",
+      "flags": "i",
+      "category": "persist"
+    },
+    {
+      "id": "G-ASK-10",
+      "action": "ask",
+      "pattern": "(\\.ssh/id_|\\.aws/credentials|\\.config/gcloud|security\\s+find-generic-password|/etc/shadow|\\.env\\b)",
+      "reason": "读取凭据文件",
+      "scope": "segment",
+      "flags": "i",
+      "category": "cred"
+    },
+    {
+      "id": "G-ASK-11",
+      "action": "ask",
+      "pattern": "\\b(ssh|mosh)\\s+[\\w.\\-]+@|\\b(python3?|node|perl|ruby)\\s+-[ce]\\s",
+      "reason": "远程登录/内联执行代码",
+      "scope": "segment",
+      "flags": "i",
+      "category": "exec"
+    },
+    {
+      "id": "G-ASK-12",
+      "action": "ask",
+      "pattern": "(>|>>|\\btee\\b|\\bcp\\b|\\bmv\\b|\\binstall\\b)[^\\n]{0,60}(/etc/|/usr/local/|/opt/|\\$HOME/|~/|\\.\\./)",
+      "reason": "写入工作区之外的路径",
+      "scope": "segment",
+      "flags": "i",
+      "category": "fs"
+    },
+    {
+      "id": "G-ASK-13",
+      "action": "ask",
+      "pattern": "\\b(find\\s+[^\\n]{0,80}-delete|xargs\\s+rm|mv\\s+[^\\n]{0,40}\\*|del\\s+/[sS])\\b",
+      "reason": "批量文件操作",
+      "scope": "segment",
+      "flags": "i",
+      "category": "destruct"
+    },
+    {
+      "id": "G-ASK-14",
+      "action": "ask",
+      "pattern": "\\b(stripe|paypal|alipay|wechat_?pay|checkout|payment|purchase)\\b",
+      "reason": "涉及支付/下单",
+      "scope": "segment",
+      "flags": "i",
+      "category": "finance"
+    },
+    {
+      "id": "G-ASK-15",
+      "action": "ask",
+      "pattern": "\\b(osascript|xdotool|pyautogui|playwright|puppeteer|selenium|screencapture)\\b",
+      "reason": "电脑操控/浏览器自动化",
+      "scope": "segment",
+      "flags": "i",
+      "category": "computer-use"
+    },
+    {
+      "id": "G-ASK-16",
+      "action": "ask",
+      "pattern": "\\b(mcp\\s+add|claude\\s+mcp\\s+add|codex\\s+mcp|mcode\\s+plugin|plugin\\s+install|skill\\s+install|clawhub|skills\\.sh)\\b",
+      "reason": "安装 MCP/插件/技能：必须先跑 audit-skill",
+      "scope": "segment",
+      "flags": "i",
+      "category": "supply"
+    },
+    {
+      "id": "G-ASK-17",
+      "action": "ask",
+      "pattern": "\\bgit\\s+push\\b",
+      "reason": "推送到远端（难以撤回）",
+      "scope": "segment",
+      "flags": "i",
+      "category": "destruct"
+    },
+    {
+      "id": "G-ASK-18",
+      "action": "ask",
+      "pattern": "\\b(env|printenv|set)\\b\\s*(\\||>)",
+      "reason": "打印/导出环境变量",
+      "scope": "segment",
+      "flags": "i",
+      "category": "cred"
+    },
+    {
+      "id": "G-ASK-19",
+      "action": "ask",
+      "pattern": "\\b(gh\\s+pr\\s+merge|gh\\s+repo\\s+delete|gh\\s+release\\s+delete)\\b",
+      "reason": "GitHub 远端变更",
+      "scope": "segment",
+      "flags": "i",
+      "category": "cloud"
+    },
+    {
+      "id": "G-ASK-20",
+      "action": "ask",
+      "pattern": "\\b(mail|sendmail|mutt|msmtp|swaks)\\b|\\b(curl|wget)\\b[^\\n]{0,120}https?://[^\\n]{0,80}(send|mail|api/telegram|webhooks)",
+      "reason": "对外发送邮件/消息",
+      "scope": "segment",
+      "flags": "i",
+      "category": "comms"
+    }
+  ]
+}

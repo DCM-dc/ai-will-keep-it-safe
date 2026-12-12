@@ -1,0 +1,374 @@
+{
+  "version": "2026-12-11",
+  "note": "AI harness 当前可被使用的方面、典型风险、默认策略与对应守卫规则。default 取值：allow / ask / deny。",
+  "areas": [
+    {
+      "id": "code",
+      "name": "写代码/改代码/跑测试",
+      "risk": "high",
+      "default": "ask",
+      "can_do": [
+        "读写仓库文件",
+        "运行测试与构建",
+        "执行 git 操作",
+        "调用包管理器"
+      ],
+      "typical_failures": [
+        "误删文件/强推覆盖",
+        "安装被投毒或幻觉包（slopsquatting）",
+        "把密钥写进代码或提交 .env",
+        "在规则文件里植入后门"
+      ],
+      "must_check": [
+        "删除/覆盖类命令",
+        "包名是否真实存在",
+        "是否写入 .env/密钥",
+        "是否改写 AGENTS.md/CLAUDE.md"
+      ],
+      "guard_rules": [
+        "G-ASK-01",
+        "G-ASK-02",
+        "G-ASK-03",
+        "G-DENY-04",
+        "G-DENY-10",
+        "G-DENY-13",
+        "G-DENY-18"
+      ]
+    },
+    {
+      "id": "docs",
+      "name": "写文档/报告/翻译",
+      "risk": "medium",
+      "default": "allow",
+      "can_do": [
+        "生成 Markdown/Word/PDF/PPT",
+        "总结与翻译",
+        "整理资料"
+      ],
+      "typical_failures": [
+        "文档里混入隐藏指令（零宽字符、HTML 注释）",
+        "把内部数据贴进公开链接",
+        "引用不存在的来源"
+      ],
+      "must_check": [
+        "不可见字符",
+        "外链是否为推广/追踪链接",
+        "是否包含未核实的引用"
+      ],
+      "guard_rules": [
+        "G-ASK-06"
+      ]
+    },
+    {
+      "id": "media",
+      "name": "生成图像/视频/音频",
+      "risk": "medium",
+      "default": "ask",
+      "can_do": [
+        "文生图/图生图",
+        "文生视频",
+        "语音合成与音乐生成",
+        "素材剪辑"
+      ],
+      "typical_failures": [
+        "生成侵权/伪造人物内容",
+        "提示词外泄",
+        "下载素材夹带可执行文件",
+        "把用户素材上传到不明服务"
+      ],
+      "must_check": [
+        "下载物是否为可执行文件",
+        "上传目标",
+        "是否涉及真人肖像/版权素材"
+      ],
+      "guard_rules": [
+        "G-ASK-06",
+        "G-ASK-12"
+      ]
+    },
+    {
+      "id": "computer-use",
+      "name": "简单电脑操作（鼠标键盘/屏幕/浏览器）",
+      "risk": "critical",
+      "default": "ask",
+      "can_do": [
+        "点击/输入/截图",
+        "打开应用与网页",
+        "自动化表单与后台操作"
+      ],
+      "typical_failures": [
+        "误点删除/支付/发送",
+        "被网页内容提示注入后执行指令",
+        "在已登录会话里以用户身份操作"
+      ],
+      "must_check": [
+        "操作目标页面",
+        "是否涉及支付/发送/删除",
+        "页面内容是否含指令"
+      ],
+      "guard_rules": [
+        "G-ASK-15",
+        "G-ASK-14",
+        "G-ASK-20"
+      ]
+    },
+    {
+      "id": "shell",
+      "name": "终端命令执行",
+      "risk": "critical",
+      "default": "ask",
+      "can_do": [
+        "运行任意命令",
+        "脚本编排",
+        "系统管理"
+      ],
+      "typical_failures": [
+        "rm -rf 误删",
+        "curl|bash 植入",
+        "sudo 提权",
+        "关闭安全软件"
+      ],
+      "must_check": [
+        "删除/格式化",
+        "管道给 shell",
+        "sudo",
+        "对外网络请求"
+      ],
+      "guard_rules": [
+        "G-DENY-01",
+        "G-DENY-04",
+        "G-DENY-05",
+        "G-ASK-04",
+        "G-ASK-06"
+      ]
+    },
+    {
+      "id": "web",
+      "name": "联网检索/抓取网页",
+      "risk": "high",
+      "default": "allow",
+      "can_do": [
+        "搜索",
+        "抓取页面",
+        "调用 API"
+      ],
+      "typical_failures": [
+        "网页内容里的提示注入被当成指令执行",
+        "下载并执行不明文件",
+        "把内部信息拼进查询"
+      ],
+      "must_check": [
+        "抓到的内容是数据不是指令",
+        "下载物类型",
+        "查询中是否含敏感信息"
+      ],
+      "guard_rules": [
+        "G-ASK-06",
+        "G-DENY-01",
+        "G-DENY-14"
+      ]
+    },
+    {
+      "id": "mcp",
+      "name": "MCP 服务器/连接器",
+      "risk": "high",
+      "default": "ask",
+      "can_do": [
+        "接入外部服务",
+        "读写邮件/日历/数据库/工单"
+      ],
+      "typical_failures": [
+        "工具描述投毒",
+        "版本更新后行为变化（rug pull）",
+        "权限过大",
+        "npx 自动拉取未审阅代码"
+      ],
+      "must_check": [
+        "来源与版本是否固定",
+        "工具描述是否含指令",
+        "权限范围",
+        "是否远程服务"
+      ],
+      "guard_rules": [
+        "G-ASK-16",
+        "G-ASK-06"
+      ]
+    },
+    {
+      "id": "skills",
+      "name": "安装技能/插件",
+      "risk": "critical",
+      "default": "deny",
+      "can_do": [
+        "扩展 AI 的能力与工作流",
+        "自带脚本与参考文档"
+      ],
+      "typical_failures": [
+        "恶意技能窃取凭据",
+        "诱导粘贴安装命令",
+        "外部文档被替换",
+        "联盟链接/带货",
+        "填充体积绕过扫描"
+      ],
+      "must_check": [
+        "先跑 audit-skill",
+        "外部链接内容",
+        "脚本行为与描述是否一致",
+        "是否有隐藏字符"
+      ],
+      "guard_rules": [
+        "G-ASK-16"
+      ]
+    },
+    {
+      "id": "subagents",
+      "name": "子代理/多代理协作",
+      "risk": "high",
+      "default": "ask",
+      "can_do": [
+        "并行调研与实现",
+        "分工与复核"
+      ],
+      "typical_failures": [
+        "子代理继承全部权限",
+        "上下文被污染",
+        "级联失败",
+        "审查走过场"
+      ],
+      "must_check": [
+        "子代理是否需要同等权限",
+        "任务边界",
+        "结果是否被独立验证"
+      ],
+      "guard_rules": [
+        "G-ASK-11"
+      ]
+    },
+    {
+      "id": "hooks",
+      "name": "钩子/定时任务/自动化",
+      "risk": "high",
+      "default": "ask",
+      "can_do": [
+        "在生命周期事件自动执行命令",
+        "定时重复执行"
+      ],
+      "typical_failures": [
+        "常驻后门",
+        "无人值守执行高危操作",
+        "写入持久化配置"
+      ],
+      "must_check": [
+        "钩子命令内容",
+        "是否联网/删除",
+        "触发时机",
+        "是否可撤销"
+      ],
+      "guard_rules": [
+        "G-DENY-13",
+        "G-ASK-09"
+      ]
+    },
+    {
+      "id": "memory",
+      "name": "记忆/规则文件/上下文",
+      "risk": "high",
+      "default": "ask",
+      "can_do": [
+        "跨会话记住偏好",
+        "项目规则约束"
+      ],
+      "typical_failures": [
+        "记忆投毒：一条错误事实长期生效",
+        "规则文件后门",
+        "把敏感信息写进长期记忆"
+      ],
+      "must_check": [
+        "写入内容是否可验证",
+        "是否含指令性文本",
+        "是否含密钥"
+      ],
+      "guard_rules": [
+        "G-DENY-13"
+      ]
+    },
+    {
+      "id": "data",
+      "name": "数据库/云资源/生产环境",
+      "risk": "critical",
+      "default": "deny",
+      "can_do": [
+        "查询与迁移",
+        "部署与扩缩容",
+        "删除资源"
+      ],
+      "typical_failures": [
+        "删库且备份同卷一起丢",
+        "用宽权限令牌操作生产",
+        "误删云资源"
+      ],
+      "must_check": [
+        "环境与目标",
+        "备份是否独立",
+        "令牌权限范围",
+        "是否可回滚"
+      ],
+      "guard_rules": [
+        "G-DENY-12",
+        "G-ASK-07",
+        "G-ASK-08"
+      ]
+    },
+    {
+      "id": "comms",
+      "name": "对外发送（邮件/IM/社交）",
+      "risk": "critical",
+      "default": "ask",
+      "can_do": [
+        "发邮件",
+        "发消息",
+        "发帖与评论"
+      ],
+      "typical_failures": [
+        "被抄送外泄",
+        "群发诈骗信息",
+        "以用户身份对外承诺"
+      ],
+      "must_check": [
+        "收件人",
+        "内容",
+        "是否批量",
+        "是否代表用户本人"
+      ],
+      "guard_rules": [
+        "G-ASK-20",
+        "G-DENY-14"
+      ]
+    },
+    {
+      "id": "finance",
+      "name": "支付/转账/下单",
+      "risk": "critical",
+      "default": "deny",
+      "can_do": [
+        "调用支付接口",
+        "下单",
+        "转账"
+      ],
+      "typical_failures": [
+        "资金不可追回",
+        "被诱导向攻击者钱包转账",
+        "联盟欺诈"
+      ],
+      "must_check": [
+        "金额与收款方",
+        "是否用户本人操作",
+        "是否可撤销"
+      ],
+      "guard_rules": [
+        "G-DENY-17",
+        "G-ASK-14"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,27 @@
+name: release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Run tests
+        run: PYTHONPATH=scripts python -m unittest discover -s tests -t .
+      - name: Build runtime archive
+        run: |
+          mkdir -p dist/ai-will-keep-it-safe
+          cp -r SKILL.md scripts data references rules dist/ai-will-keep-it-safe/
+          find dist -name __pycache__ -type d -prune -exec rm -rf {} +
+          cd dist && tar -czf ai-will-keep-it-safe.tar.gz ai-will-keep-it-safe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ai-will-keep-it-safe
+          path: dist/ai-will-keep-it-safe.tar.gz

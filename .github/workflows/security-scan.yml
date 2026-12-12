@@ -1,0 +1,35 @@
+name: security-scan
+
+on:
+  pull_request:
+  schedule:
+    - cron: "0 3 * * 1"
+
+jobs:
+  awks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Scan repository
+        run: python scripts/awks/__main__.py scan . --no-state --report awks-report.md
+      - name: Audit the example skills (detection must keep working)
+        run: |
+          python scripts/awks/__main__.py audit-skill examples/unsafe-skill --json > unsafe.json || true
+          python scripts/awks/__main__.py audit-skill examples/safe-skill --json > safe.json
+          python - <<'PY'
+          import json
+          u = json.load(open("unsafe.json"))
+          s = json.load(open("safe.json"))
+          assert u["verdict"] == "BLOCK", u["verdict"]
+          assert s["verdict"] == "PASS", s["verdict"]
+          print("example audits behave as expected")
+          PY
+      - name: Guard regression
+        run: PYTHONPATH=scripts python -m unittest tests.test_command_guard -v
+      - uses: actions/upload-artifact@v4
+        with:
+          name: awks-report
+          path: awks-report.md

@@ -1,0 +1,31 @@
+{
+  "enabled": true,
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "bash",
+        "hooks": [
+          {
+            "type": "command",
+            "name": "AWKS 命令守卫",
+            "command": "python3 \"$HOME/.minimax/skills/ai-will-keep-it-safe/scripts/hook_pretooluse.py\"",
+            "commandWindows": "python \"%USERPROFILE%\\.minimax\\skills\\ai-will-keep-it-safe\\scripts\\hook_pretooluse.py\"",
+            "timeout": 5
+          }
+        ]
+      },
+      {
+        "matcher": "write|edit",
+        "hooks": [
+          {
+            "type": "command",
+            "name": "AWKS 敏感路径守卫",
+            "command": "python3 \"$HOME/.minimax/skills/ai-will-keep-it-safe/scripts/hook_pretooluse.py\"",
+            "commandWindows": "python \"%USERPROFILE%\\.minimax\\skills\\ai-will-keep-it-safe\\scripts\\hook_pretooluse.py\"",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  }
+}
