@@ -9,7 +9,16 @@ import re
 import time
 from pathlib import Path
 
-VERSION = "1.0.0"
+def _read_version() -> str:
+    """Version string comes from VERSION.json so code and updater never drift."""
+    try:
+        return json.loads((Path(__file__).resolve().parents[2] / "VERSION.json")
+                          .read_text(encoding="utf-8")).get("version", "0.0.0")
+    except (OSError, ValueError):
+        return "0.0.0"
+
+
+VERSION = _read_version()
 
 SEVERITY_RANK = {"critical": 4, "high": 3, "medium": 2, "low": 1, "info": 0}
 

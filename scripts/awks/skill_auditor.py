@@ -60,8 +60,13 @@ def parse_frontmatter(text: str) -> dict:
     return out
 
 
+DEFAULT_THRESHOLDS = {"block_score": 60, "hard_block_score": 90, "review_score": 20,
+                      "block_on_critical": True}
+
+
 def audit_skill(path, rules, denylist=None, *, max_bytes=scanner.MAX_BYTES,
-                 ignore_patterns=()) -> dict:
+                 ignore_patterns=(), thresholds=None) -> dict:
+    th = {**DEFAULT_THRESHOLDS, **{k: v for k, v in (thresholds or {}).items() if k in DEFAULT_THRESHOLDS}}
     p = Path(path)
     skill_dir = p.parent if p.is_file() else p
     if not skill_dir.name:
@@ -120,13 +125,14 @@ def audit_skill(path, rules, denylist=None, *, max_bytes=scanner.MAX_BYTES,
         reasons.append("存在 critical 级发现")
     if denylist_hits:
         reasons.append("命中公开报告中的失陷指标")
-    if script_high and score >= 60:
+    if script_high and score >= th["block_score"]:
         reasons.append("可执行脚本中存在高危行为")
-    if score >= 90:
+    if score >= th["hard_block_score"]:
         reasons.append("综合得分过高")
-    if has_critical or denylist_hits or (score >= 60 and script_high) or score >= 90:
+    if (th["block_on_critical"] and has_critical) or denylist_hits \
+            or (score >= th["block_score"] and script_high) or score >= th["hard_block_score"]:
         verdict = "BLOCK"
-    elif has_high or score >= 20:
+    elif has_high or score >= th["review_score"]:
         verdict = "REVIEW"
         if not reasons:
             reasons.append("存在 high 级发现或综合得分偏高，需人工核对")

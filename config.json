@@ -1,0 +1,55 @@
+{
+  "config_version": 1,
+  "_doc": {
+    "config_version": "配置格式版本，更新脚本用它判断是否需要迁移。",
+    "whats_new": "更新策略：always=每次启用前检查，有更新直接拉取；ask_me=有更新时问用户；no=不检查（默认）。",
+    "first_run.whats_new_asked": "首次使用是否已问过用户要不要开启自动更新。false 时 AI 必须先问。",
+    "update.repo": "更新来源，GitHub 的 owner/name。",
+    "update.branch": "更新来源分支。",
+    "update.timeout_seconds": "检查更新时的网络超时（秒）。",
+    "scan.incremental": "是否使用基线做增量扫描（只重扫哈希变化的文件）。",
+    "scan.max_findings": "摘要里最多展示多少条发现。",
+    "scan.max_bytes": "单个文件读取上限（字节），超过的文件只做名称与体积检查。",
+    "scan.max_files": "最多扫描多少文件，0 表示不限。",
+    "scan.redact": "是否在输出前脱敏（密钥、长令牌、邮箱）。",
+    "scan.ignore": "始终忽略的路径模式（fnmatch），与 .awksignore 叠加。",
+    "scan.categories": "只扫描这些类别，空数组表示全部。",
+    "audit.max_issues": "技能审计摘要里最多展示多少条问题。",
+    "audit.block_score": "可执行脚本里有高危行为时的 BLOCK 分数线。",
+    "audit.hard_block_score": "无论有没有脚本高危行为，得分达到此线即 BLOCK。",
+    "audit.review_score": "REVIEW 分数线。",
+    "audit.block_on_critical": "出现 critical 级发现时是否直接 BLOCK。",
+    "guard.ask": "钩子里 ASK 的处理：block=拦截并要求先问用户；warn=只提示。",
+    "guard.log": "钩子是否写日志（写到 MINIMAX_HOOKS_DATA）。",
+    "capabilities.overrides": "按能力域覆盖默认策略，例如 {\"skills\": \"deny\"}。",
+    "paths.state_dir": "项目状态目录（基线、报告、已审计技能记录）。",
+    "fingerprint.max_files": "做仓库画像时最多扫描多少文件。"
+  },
+  "whats_new": "no",
+  "first_run": { "whats_new_asked": false },
+  "update": {
+    "repo": "DCM-dc/ai-will-keep-it-safe",
+    "branch": "main",
+    "timeout_seconds": 20
+  },
+  "scan": {
+    "incremental": true,
+    "max_findings": 12,
+    "max_bytes": 2097152,
+    "max_files": 0,
+    "redact": true,
+    "ignore": [],
+    "categories": []
+  },
+  "audit": {
+    "max_issues": 10,
+    "block_score": 60,
+    "hard_block_score": 90,
+    "review_score": 20,
+    "block_on_critical": true
+  },
+  "guard": { "ask": "block", "log": true },
+  "capabilities": { "overrides": {} },
+  "paths": { "state_dir": ".awks" },
+  "fingerprint": { "max_files": 3000 }
+}

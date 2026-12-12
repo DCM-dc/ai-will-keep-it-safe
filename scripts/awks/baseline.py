@@ -9,6 +9,7 @@ import json
 import os
 from pathlib import Path
 
+from .config import get as cfg_get, load as cfg_load
 from .util import VERSION, dump_json, load_json, now_iso
 
 STATE_VERSION = 1
@@ -20,7 +21,7 @@ def state_path(cwd=None, explicit=None) -> Path:
     env = os.environ.get("AWKS_STATE")
     if env:
         return Path(env)
-    return Path(cwd or ".") / ".awks" / "safety-state.json"
+    return Path(cwd or ".") / cfg_get(cfg_load(), "paths.state_dir", ".awks") / "safety-state.json"
 
 
 def load_state(path):

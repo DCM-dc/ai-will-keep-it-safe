@@ -1,15 +1,19 @@
-"""Command line interface: awks <scan|audit-skill|guard|fingerprint|state|explain|rules|indicators|capabilities|init|selftest|version>."""
+"""Command line interface.
+
+Every default comes from config.json (see awks/config.py); flags only override.
+"""
 from __future__ import annotations
 
 import argparse
 import json
 import os
+import subprocess
 import sys
 from pathlib import Path
 
-from . import baseline, command_guard, fingerprint as fp_mod, report, scanner, skill_auditor
-from .signatures import (by_id, load_allowlist, load_denylist, load_guard_rules, load_rules)
-from .util import VERSION, human_size, load_ignore_file, load_json, dump_json
+from . import baseline, command_guard, config as cfg_mod, fingerprint as fp_mod, report, scanner, skill_auditor
+from .signatures import by_id, load_allowlist, load_denylist, load_guard_rules, load_rules
+from .util import VERSION, human_size, load_ignore_file, load_json
 
 EXIT_OK, EXIT_FINDINGS, EXIT_DENY = 0, 1, 2
 
@@ -18,15 +22,18 @@ def _print_json(obj):
     print(json.dumps(obj, ensure_ascii=False, indent=2))
 
 
-def _rules_and_ignore(args, cwd="."):
+def _rules_and_ignore(args, cfg, cwd="."):
     rules = load_rules()
-    ignore = load_ignore_file(os.path.join(cwd, ".awksignore")) + list(getattr(args, "exclude", []) or [])
+    ignore = (list(cfg_mod.get(cfg, "scan.ignore", []))
+              + load_ignore_file(os.path.join(cwd, ".awksignore"))
+              + list(getattr(args, "exclude", []) or []))
     return rules, ignore
 
 
 def cmd_scan(args) -> int:
+    cfg = cfg_mod.load()
     roots = args.roots or ["."]
-    rules, ignore = _rules_and_ignore(args)
+    rules, ignore = _rules_and_ignore(args, cfg)
     if args.inventory:
         inv = scanner.inventory(roots, ignore)
         if args.json:
@@ -40,11 +47,17 @@ def cmd_scan(args) -> int:
         return EXIT_OK
 
     st_path = baseline.state_path(".", args.state)
-    state = None if (args.no_state or args.full) else baseline.load_state(st_path)
-    categories = set(args.categories.split(",")) if args.categories else None
+    use_state = (not args.no_state and not args.full and bool(cfg_mod.get(cfg, "scan.incremental", True)))
+    state = baseline.load_state(st_path) if use_state else None
+    cats = args.categories.split(",") if args.categories else (cfg_mod.get(cfg, "scan.categories") or None)
+    categories = set(cats) if cats else None
+    max_files = args.max_files if args.max_files is not None else (cfg_mod.get(cfg, "scan.max_files") or None)
+    max_findings = args.max_findings if args.max_findings is not None else cfg_mod.get(cfg, "scan.max_findings", 12)
+    redact = bool(cfg_mod.get(cfg, "scan.redact", True)) and not args.no_redact
     result = scanner.scan(roots, rules, ignore_patterns=ignore, state=state,
-                          incremental=state is not None, redact_snippets=not args.no_redact,
-                          max_files=args.max_files, categories=categories)
+                          incremental=state is not None, redact_snippets=redact,
+                          max_files=max_files, categories=categories,
+                          max_bytes=int(cfg_mod.get(cfg, "scan.max_bytes", scanner.MAX_BYTES)))
     kept, suppressed = baseline.filter_accepted(state, result["findings"])
     view = dict(result)
     view["findings"] = kept
@@ -69,7 +82,7 @@ def cmd_scan(args) -> int:
     if args.json:
         _print_json(view)
     else:
-        print(report.digest_scan(view, max_findings=args.max_findings, accepted=suppressed))
+        print(report.digest_scan(view, max_findings=max_findings, accepted=suppressed))
 
     if not args.no_state:
         new_state = baseline.build_state(result, roots, previous=state)
@@ -84,13 +97,16 @@ def cmd_scan(args) -> int:
 
 
 def cmd_audit_skill(args) -> int:
+    cfg = cfg_mod.load()
     rules = load_rules()
     audit = skill_auditor.audit_skill(args.path, rules, load_denylist(),
-                                      ignore_patterns=args.exclude)
+                                      ignore_patterns=args.exclude,
+                                      thresholds=cfg_mod.get(cfg, "audit", {}))
+    max_issues = args.max_issues if args.max_issues is not None else cfg_mod.get(cfg, "audit.max_issues", 10)
     if args.json:
         _print_json(audit)
     else:
-        print(report.digest_skill_audit(audit, max_issues=args.max_issues))
+        print(report.digest_skill_audit(audit, max_issues=max_issues))
     return EXIT_DENY if audit["verdict"] == "BLOCK" else (EXIT_FINDINGS if audit["verdict"] == "REVIEW" else EXIT_OK)
 
 
@@ -106,14 +122,16 @@ def cmd_guard(args) -> int:
 
 
 def cmd_fingerprint(args) -> int:
+    cfg = cfg_mod.load()
     roots = args.roots or ["."]
-    rules, ignore = _rules_and_ignore(args)
+    rules, ignore = _rules_and_ignore(args, cfg)
     scan_result = None
     if not args.no_scan:
         st_path = baseline.state_path(".", args.state)
         state = baseline.load_state(st_path)
         scan_result = scanner.scan(roots, rules, ignore_patterns=ignore, state=state,
-                                   incremental=state is not None, max_files=3000)
+                                   incremental=state is not None,
+                                   max_files=int(cfg_mod.get(cfg, "fingerprint.max_files", 3000)) or None)
     prof = fp_mod.fingerprint(roots, ignore, scan_result=scan_result)
     if args.json:
         _print_json(prof)
@@ -198,9 +216,12 @@ def cmd_indicators(args) -> int:
 
 
 def cmd_capabilities(args) -> int:
-    data = load_json(os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(
-        os.path.abspath(__file__)))), "data", "capability-matrix.json"))
+    cfg = cfg_mod.load()
+    overrides = cfg_mod.get(cfg, "capabilities.overrides", {}) or {}
+    data = load_json(os.path.join(cfg_mod.skill_root(), "data", "capability-matrix.json"))
     areas = data["areas"]
+    for a in areas:
+        a["default"] = overrides.get(a["id"], a["default"])
     if args.area:
         areas = [a for a in areas if a["id"] == args.area]
     if args.json:
@@ -213,21 +234,68 @@ def cmd_capabilities(args) -> int:
     return EXIT_OK
 
 
+def cmd_config(args) -> int:
+    path = cfg_mod.config_path()
+    cfg = cfg_mod.load()
+    if args.action == "path":
+        print(path)
+        return EXIT_OK
+    if args.action == "show":
+        if args.json:
+            _print_json(cfg)
+            return EXIT_OK
+        print(f"AWKS CONFIG {path}")
+        for key, value, doc in cfg_mod.describe(cfg):
+            print(f"  {key:<28} = {json.dumps(value, ensure_ascii=False)}" + (f"  # {doc}" if doc else ""))
+        return EXIT_OK
+    if args.action == "validate":
+        errors = cfg_mod.validate(cfg)
+        if args.json:
+            _print_json({"valid": not errors, "errors": errors})
+        else:
+            print("AWKS CONFIG " + ("valid" if not errors else "invalid"))
+            for e in errors:
+                print("  - " + e)
+        return EXIT_OK if not errors else EXIT_FINDINGS
+    if not args.key:
+        print("usage: awks config set <键> <值>", file=sys.stderr)
+        return EXIT_DENY
+    value = cfg_mod.parse_value(args.value)
+    cfg_mod.set_value(cfg, args.key, value)
+    errors = cfg_mod.validate(cfg)
+    if errors:
+        for e in errors:
+            print("  - " + e, file=sys.stderr)
+        print("not saved", file=sys.stderr)
+        return EXIT_DENY
+    cfg_mod.save(cfg, path)
+    print(f"{args.key} = {json.dumps(value, ensure_ascii=False)}  -> {path}")
+    return EXIT_OK
+
+
+def cmd_update(args) -> int:
+    script = cfg_mod.skill_root() / "scripts" / "update.py"
+    cmd = [sys.executable, str(script), args.action] + (["--json"] if args.json else [])
+    return subprocess.run(cmd).returncode
+
+
 def cmd_init(args) -> int:
+    cfg = cfg_mod.load()
     root = Path(args.dir)
-    (root / ".awks").mkdir(parents=True, exist_ok=True)
+    state_dir = root / cfg_mod.get(cfg, "paths.state_dir", ".awks")
+    state_dir.mkdir(parents=True, exist_ok=True)
     ig = root / ".awksignore"
     if not ig.exists():
         ig.write_text("# 每行一个忽略模式（fnmatch），例如：\n# node_modules/\n# examples/unsafe-skill/\n",
                       encoding="utf-8")
-    print(f"initialized {root / '.awks'} and {ig}")
+    print(f"initialized {state_dir} and {ig}")
     print("next: awks scan --inventory  ->  询问用户范围  ->  awks scan <目录> --full")
     return EXIT_OK
 
 
 def cmd_selftest(args) -> int:
     import unittest
-    tests_dir = Path(__file__).resolve().parents[2] / "tests"
+    tests_dir = cfg_mod.skill_root() / "tests"
     suite = unittest.defaultTestLoader.discover(str(tests_dir), top_level_dir=str(tests_dir.parent))
     runner = unittest.TextTestRunner(verbosity=1)
     return EXIT_OK if runner.run(suite).wasSuccessful() else EXIT_FINDINGS
@@ -248,7 +316,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--json", action="store_true")
     s.add_argument("--inventory", action="store_true", help="只列目录清单，用于让用户选择范围")
     s.add_argument("--explain", action="store_true", help="输出所给路径的全部发现及说明")
-    s.add_argument("--max-findings", type=int, default=12)
+    s.add_argument("--max-findings", type=int, default=None, help="默认取 config.json 的 scan.max_findings")
     s.add_argument("--categories", default=None)
     s.add_argument("--exclude", action="append", default=[])
     s.add_argument("--max-files", type=int, default=None)
@@ -258,7 +326,7 @@ def build_parser() -> argparse.ArgumentParser:
     a = sub.add_parser("audit-skill", help="安装前审计技能/插件目录")
     a.add_argument("path")
     a.add_argument("--json", action="store_true")
-    a.add_argument("--max-issues", type=int, default=10)
+    a.add_argument("--max-issues", type=int, default=None)
     a.add_argument("--exclude", action="append", default=[],
                    help="忽略的路径模式（审计本技能自身时用于排除特征字符串文件）")
     a.set_defaults(func=cmd_audit_skill)
@@ -302,7 +370,19 @@ def build_parser() -> argparse.ArgumentParser:
     c.add_argument("--json", action="store_true")
     c.set_defaults(func=cmd_capabilities)
 
-    n = sub.add_parser("init", help="初始化 .awks 目录与 .awksignore")
+    cf = sub.add_parser("config", help="查看或修改 config.json（唯一配置入口）")
+    cf.add_argument("action", choices=["show", "set", "validate", "path"])
+    cf.add_argument("key", nargs="?", default=None)
+    cf.add_argument("value", nargs="?", default=None)
+    cf.add_argument("--json", action="store_true")
+    cf.set_defaults(func=cmd_config)
+
+    u = sub.add_parser("update", help="检查或应用更新（策略见 config.json 的 whats_new）")
+    u.add_argument("action", nargs="?", choices=["check", "apply", "status"], default="check")
+    u.add_argument("--json", action="store_true")
+    u.set_defaults(func=cmd_update)
+
+    n = sub.add_parser("init", help="初始化状态目录与 .awksignore")
     n.add_argument("dir", nargs="?", default=".")
     n.set_defaults(func=cmd_init)
 

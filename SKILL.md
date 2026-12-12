@@ -1,6 +1,6 @@
 ---
 name: ai-will-keep-it-safe
-description: 全局安全守门。首次使用时做一次较慢的全量筛查并让用户选择范围；之后在安装技能/插件/MCP、执行危险命令、对外发送、改写助手配置之前，先用本技能做安全检查。触发词：安全检查、审查技能、这个技能安全吗、安装前检查、扫描工作区、可疑行为、恶意技能、广告注入、提示注入、删除、强推、部署、支付、发送、提权、写入凭据。
+description: 全局安全守门。首次使用时做一次较慢的全量筛查并让用户选择范围；之后在安装技能/插件/MCP、执行危险命令、对外发送、改写助手配置之前，先用本技能做安全检查。所有可配置项都在 config.json。触发词：安全检查、审查技能、这个技能安全吗、安装前检查、扫描工作区、可疑行为、恶意技能、广告注入、提示注入、删除、强推、部署、支付、发送、提权、写入凭据、配置、更新、whats_new。
 ---
 
 # AI Will Keep It Safe（AWKS）
@@ -28,14 +28,49 @@ description: 全局安全守门。首次使用时做一次较慢的全量筛查�
 | `explain <规则ID>` | 查看某条规则的说明与建议 | 毫秒级 |
 | `state show/accept/reset` | 查看基线 / 记录误报 / 重置 | 毫秒级 |
 | `rules` / `indicators` / `capabilities` | 列出签名、公开失陷指标、能力域 | 毫秒级 |
-| `init` / `selftest` | 初始化 `.awks/`；跑自带测试 | 秒级 |
+| `config show/set/validate` | 查看或修改 `config.json`（唯一配置入口） | 毫秒级 |
+| `update check/apply/status` | 检查或应用更新（策略见 `whats_new`） | 秒级 |
+| `init` / `selftest` | 初始化状态目录；跑自带测试 | 秒级 |
 
 所有子命令支持 `--json`。**默认只看文本摘要**，只有需要程序化处理时才用 JSON。
 
+## 配置：只有 config.json
+
+本技能**所有可配置的东西都在技能根目录的 `config.json` 里**。没有第二个配置文件：不要靠改代码、`data/` 或 `rules/` 来调行为。
+
+- 用户问"能配置什么""怎么改"时：运行 `config show`（或读 `config.json`），用中文逐项说明，并讲清改动后的后果。
+- 改设置：优先用 `config set <键> <值>`（写回同一个文件并校验）；也可以直接编辑 `config.json`。
+- 键是点号路径，例如 `scan.max_findings`、`audit.block_score`、`guard.ask`、`whats_new`。
+- 改完跑 `config validate`。
+- 更新脚本会保留用户改过的值，只补新版本新增的键。
+
+## 更新（what's new）
+
+策略在 `config.json` 的 `whats_new`，三选一：
+
+| 值 | 行为 |
+|---|---|
+| `always` | 每次启用本技能前检查，有更新就直接拉取 |
+| `ask_me` | 有更新时先问用户，用户同意才拉取 |
+| `no` | 不检查、不更新（默认） |
+
+**每次会话首次使用本技能之前**跑一次：
+
+    python3 $SKILL/scripts/update.py check
+
+- `status=up_to_date`：继续，不向用户复述。
+- `status=update_available`：`always` 直接运行 `update.py apply`；`ask_me` 用 ask_user 问用户"要不要更新到 X.Y.Z"，同意后再 `apply`。
+- `status=unknown`：网络或权限问题，本次不更新，用一句话告诉用户。
+
+**首次使用**（`config.json` 的 `first_run.whats_new_asked` 为 `false`）：用 ask_user 问用户要不要开启自动更新，好让规则库跟上最新的攻击手法。选项：`always`（有更新直接拉取）、`ask_me`（有更新时问我）、`no`（不更新）。用户不选就保持 `no`。选定后用 `config set whats_new <值>` 写入，并把 `first_run.whats_new_asked` 设为 `true`。
+
+更新后跑一次 `scan` 确认状态没坏。`check` 的输出只有 1–3 行，不要展开。
+
 ## 一、首次使用：慢速大筛查（只做一次）
 
-触发条件：工作区还没有 `.awks/safety-state.json`。
+触发条件：工作区还没有状态文件（默认 `.awks/safety-state.json`）。
 
+0. **先问更新**：若 `config.json` 的 `first_run.whats_new_asked` 为 `false`，按"更新"一节问用户要不要开启自动更新。
 1. **列清单**：`scan --inventory <工作区>`，得到顶层目录、文件数、体积、主要扩展名。
 2. **问用户**：用 ask_user 把目录清单交给用户，多选要检查哪些、跳过哪些。默认建议全部检查，但跳过 `node_modules/`、`.git/`、虚拟环境、构建产物、大体积媒体与数据文件。不要替用户决定。
 3. **全量扫描**：对选中目录跑 `scan <目录...> --full`，同时跑 `fingerprint <目录...>`。
@@ -115,7 +150,7 @@ description: 全局安全守门。首次使用时做一次较慢的全量筛查�
 
     python3 $SKILL/scripts/awks/__main__.py audit-skill $SKILL --exclude data/ --exclude docs/ --exclude references/ --exclude rules/ --exclude scripts/ --exclude tools/ --exclude tests/ --exclude examples/ --exclude SKILL.md --exclude README.md
 
-审计**不会**自动采用被审目录自带的 ${BT}.awksignore${BT}——恶意技能可以用它隐藏自己。
+审计**不会**自动采用被审目录自带的 `.awksignore`——恶意技能可以用它隐藏自己。
 
 ## 限制（如实说明）
 

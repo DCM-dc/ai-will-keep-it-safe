@@ -1,12 +1,11 @@
 # rules/
 
-把"守门"变成常驻规则的文件。
+把"守门"变成常驻规则的文件。策略类设置（ASK 是否拦截、日志、能力域默认级别、扫描与审计阈值）不在这里，统一在技能根目录的 `config.json`。
 
 | 文件 | 用途 | 怎么用 |
 |---|---|---|
 | `AGENTS.md` | 常驻安全规则（追加到项目或全局规则文件） | 把内容追加到项目的 `AGENTS.md`，或全局规则文件 |
 | `CLAUDE.md` | 同上，供读取 CLAUDE.md 的助手 | 同上 |
-| `safety-policy.json` | 默认策略（ASK 是否拦截、日志、能力域默认放行级别） | 复制到 `.awks/policy.json` 后调整 |
 | `hooks.json` | MiniMax Code 用户级钩子模板（PreToolUse 守卫） | 合并到本机 `~/.minimax/hooks.json`；改完从下一轮对话生效 |
 
 ## 关于钩子

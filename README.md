@@ -104,6 +104,8 @@
 
     ai-will-keep-it-safe/
     ├── SKILL.md                  技能入口
+    ├── config.json                唯一配置文件（所有可配置项）
+    ├── VERSION.json               版本号（更新脚本用）
     ├── README.md  LICENSE  CHANGELOG.md  CONTRIBUTING.md  SECURITY.md  CODE_OF_CONDUCT.md
     ├── Makefile  pyproject.toml  .awksignore
     ├── .github/                  CI、安全扫描、发布、Issue/PR 模板
@@ -111,10 +113,11 @@
     ├── docs/                     调研与设计文档（13 篇）
     ├── examples/                 unsafe-skill（刻意恶意）/ safe-skill / sample-reports
     ├── references/               按需读取的短文档（7 篇）
-    ├── rules/                    AGENTS.md / CLAUDE.md / safety-policy.json / hooks.json
+    ├── rules/                    AGENTS.md / CLAUDE.md / hooks.json
     ├── scripts/
     │   ├── awks/                 引擎（util / signatures / scanner / skill_auditor / command_guard / fingerprint / baseline / report / cli）
     │   ├── hook_pretooluse.py    钩子入口
+    │   ├── update.py              更新检查与拉取
     │   └── install_skill.py      安装脚本
     ├── state/                    状态文件样例与说明
     ├── tests/                    单元测试与夹具
