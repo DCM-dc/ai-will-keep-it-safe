@@ -29,7 +29,7 @@ jobs:
           PY
       - name: Guard regression
         run: PYTHONPATH=scripts python -m unittest tests.test_command_guard -v
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: awks-report
           path: awks-report.md
