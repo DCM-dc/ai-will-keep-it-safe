@@ -9,6 +9,7 @@ import re
 import time
 from pathlib import Path
 
+
 def _read_version() -> str:
     """Version string comes from VERSION.json so code and updater never drift."""
     try:

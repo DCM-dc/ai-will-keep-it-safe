@@ -31,8 +31,7 @@ class UpdateTest(unittest.TestCase):
         self.assertIsNone(update.parse_version(""))
 
     def test_parse_ls_remote(self):
-        out = "9e54624abc\trefs/heads/main\n"
-        self.assertEqual(update.parse_ls_remote(out), "9e54624abc")
+        self.assertEqual(update.parse_ls_remote("9e54624abc\trefs/heads/main\n"), "9e54624abc")
         self.assertIsNone(update.parse_ls_remote(""))
 
     def test_decide_table(self):
@@ -55,43 +54,57 @@ class UpdateTest(unittest.TestCase):
             update.local_head, update.remote_head = orig_local, orig_remote
 
     def test_check_unknown_without_network(self):
-        orig_local, orig_remote, orig_ver = update.local_head, update.remote_head, update.remote_version
+        orig = (update.local_head, update.remote_head, update.remote_version)
         try:
             update.local_head = lambda root=None: (None, "none")
             update.remote_head = lambda repo, branch, timeout=20: (None, "none")
             update.remote_version = lambda repo, branch, timeout=20: None
-            res = update.check()
-            self.assertEqual(res["status"], "unknown")
+            self.assertEqual(update.check()["status"], "unknown")
         finally:
-            update.local_head, update.remote_head, update.remote_version = orig_local, orig_remote, orig_ver
+            update.local_head, update.remote_head, update.remote_version = orig
 
     def test_apply_from_tarball_keeps_user_config(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "skill"
             root.mkdir()
             (root / "config.json").write_text(json.dumps({
-                "whats_new": "ask_me", "scan": {"max_findings": 5}}), encoding="utf-8")
+                "config_version": 2, "whats_new": "ask_me",
+                "inventory": {"max_entries": 5}}), encoding="utf-8")
             (root / "SKILL.md").write_text("old", encoding="utf-8")
             tar = _tarball({
                 "SKILL.md": "new",
                 "VERSION.json": json.dumps({"version": "9.9.9"}),
-                "config.json": json.dumps({"whats_new": "no", "scan": {"max_findings": 12, "redact": False},
+                "config.json": json.dumps({"config_version": 2, "whats_new": "no",
+                                           "inventory": {"max_entries": 40, "max_bytes": 123},
                                            "brand_new": {"k": 1}}),
                 "scripts/awks/__init__.py": "x = 1",
-                "data/signatures.json": "{}",
+                "data/guard-rules.json": "{}",
             })
             res = update.apply_from_tarball(root, tar, commit="cafe1234", repo="o/r", branch="main")
             self.assertIn("SKILL.md", res["replaced"])
             self.assertEqual((root / "SKILL.md").read_text(encoding="utf-8"), "new")
             self.assertTrue((root / "scripts" / "awks" / "__init__.py").exists())
             cfg = json.loads((root / "config.json").read_text(encoding="utf-8"))
-            self.assertEqual(cfg["whats_new"], "ask_me")          # 用户的选择保留
-            self.assertEqual(cfg["scan"]["max_findings"], 5)      # 用户改过的值保留
-            self.assertIs(cfg["scan"]["redact"], False)           # 新版本带来的键补上
+            self.assertEqual(cfg["whats_new"], "ask_me")            # 用户的选择保留
+            self.assertEqual(cfg["inventory"]["max_entries"], 5)    # 用户改过的值保留
+            self.assertEqual(cfg["inventory"]["max_bytes"], 123)    # 新版本带来的键补上
             self.assertEqual(cfg["brand_new"], {"k": 1})
             rec = json.loads((root / "install.json").read_text(encoding="utf-8"))
             self.assertEqual(rec["commit"], "cafe1234")
             self.assertEqual(rec["version"], "9.9.9")
+
+    def test_apply_from_tarball_drops_keys_of_older_config(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "skill"
+            root.mkdir()
+            (root / "config.json").write_text(json.dumps({
+                "config_version": 1, "whats_new": "always", "scan": {"max_findings": 5}}),
+                encoding="utf-8")
+            tar = _tarball({"config.json": json.dumps({"config_version": 2, "whats_new": "no"})})
+            update.apply_from_tarball(root, tar)
+            cfg = json.loads((root / "config.json").read_text(encoding="utf-8"))
+            self.assertNotIn("scan", cfg)
+            self.assertEqual(cfg["whats_new"], "always")
 
     def test_apply_from_tarball_rejects_path_traversal(self):
         buf = io.BytesIO()

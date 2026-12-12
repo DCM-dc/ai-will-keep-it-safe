@@ -195,8 +195,8 @@ def apply_from_tarball(root: Path, tar_bytes: bytes, commit=None, repo=None, bra
             new_defaults = json.loads((src / "config.json").read_text(encoding="utf-8"))
         except (OSError, ValueError):
             pass
-        # 逐键合并：用户改过的值优先，新版本带来的新键补上，再补上内置默认值
-        merged = awks_config.merge_defaults(awks_config._deep_merge(new_defaults, user_cfg))
+        # 逐键合并：用户改过的值优先，新版本带来的新键补上；旧版本里已不存在的键在这一步去掉
+        merged = awks_config.migrate(awks_config._deep_merge(new_defaults, user_cfg))
         (root / "config.json").write_text(
             json.dumps({k: v for k, v in merged.items() if not k.startswith("_")},
                        ensure_ascii=False, indent=2) + "\n", encoding="utf-8")

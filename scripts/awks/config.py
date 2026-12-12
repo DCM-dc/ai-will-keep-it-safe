@@ -12,22 +12,19 @@ from functools import lru_cache
 from pathlib import Path
 
 CONFIG_NAME = "config.json"
+CONFIG_VERSION = 2
 WHATS_NEW = ("always", "ask_me", "no")
-ASK_MODES = ("block", "warn")
 
 DEFAULTS = {
-    "config_version": 1,
+    "config_version": CONFIG_VERSION,
     "whats_new": "no",
     "first_run": {"whats_new_asked": False},
     "update": {"repo": "DCM-dc/ai-will-keep-it-safe", "branch": "main", "timeout_seconds": 20},
-    "scan": {"incremental": True, "max_findings": 12, "max_bytes": 2097152, "max_files": 0,
-             "redact": True, "ignore": [], "categories": []},
-    "audit": {"max_issues": 10, "block_score": 60, "hard_block_score": 90, "review_score": 20,
-              "block_on_critical": True},
-    "guard": {"ask": "block", "log": True},
+    "inventory": {"max_entries": 40, "max_bytes": 2097152},
+    "review": {"max_files_per_run": 30},
+    "guard": {"log": True},
     "capabilities": {"overrides": {}},
     "paths": {"state_dir": ".awks"},
-    "fingerprint": {"max_files": 3000},
 }
 
 
@@ -50,9 +47,44 @@ def _deep_merge(base: dict, override: dict) -> dict:
     return out
 
 
-def merge_defaults(user_cfg: dict) -> dict:
-    """Add keys introduced by a newer version, keep every value the user set."""
-    return _deep_merge(DEFAULTS, {k: v for k, v in (user_cfg or {}).items() if not k.startswith("_")})
+def merge_defaults(user_cfg: dict, drop_unknown: bool = False) -> dict:
+    """Add keys introduced by a newer version, keep every value the user set.
+
+    drop_unknown removes top-level keys this version no longer knows (used when
+    migrating a config written for an older version).
+    """
+    clean = {k: v for k, v in (user_cfg or {}).items() if not k.startswith("_")}
+    clean = _keep_known(clean, DEFAULTS, drop_unknown)
+    return _deep_merge(DEFAULTS, clean)
+
+
+def _keep_known(node: dict, template: dict, drop_top: bool) -> dict:
+    """Inside known sections keep only keys this version knows.
+
+    Unknown top-level keys are dropped only when migrating an older config;
+    a config from a newer version keeps them so nothing is lost on downgrade.
+    """
+    out = {}
+    for k, v in node.items():
+        if k not in template:
+            if not drop_top:
+                out[k] = v
+            continue
+        t = template[k]
+        out[k] = _keep_known(v, t, True) if isinstance(v, dict) and isinstance(t, dict) else v
+    return out
+
+
+def migrate(user_cfg: dict) -> dict:
+    """Merge a raw config file dict; older configs lose keys that no longer exist."""
+    version = (user_cfg or {}).get("config_version", 0)
+    try:
+        old = int(version) < CONFIG_VERSION
+    except (TypeError, ValueError):
+        old = True
+    cfg = merge_defaults(user_cfg, drop_unknown=old)
+    cfg["config_version"] = CONFIG_VERSION
+    return cfg
 
 
 @lru_cache(maxsize=4)
@@ -61,7 +93,7 @@ def _load_cached(path: str, mtime: float) -> dict:
         raw = json.loads(Path(path).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         raw = {}
-    return merge_defaults(raw)
+    return migrate(raw)
 
 
 def load(path=None) -> dict:
@@ -114,18 +146,15 @@ def validate(cfg: dict) -> list:
     errors = []
     if cfg.get("whats_new") not in WHATS_NEW:
         errors.append(f"whats_new 必须是 {', '.join(WHATS_NEW)} 之一，当前为 {cfg.get('whats_new')!r}")
-    if get(cfg, "guard.ask") not in ASK_MODES:
-        errors.append(f"guard.ask 必须是 {', '.join(ASK_MODES)} 之一")
-    for key in ("scan.max_findings", "scan.max_bytes", "audit.max_issues", "audit.block_score",
-                "audit.hard_block_score", "audit.review_score", "update.timeout_seconds"):
+    for key in ("inventory.max_entries", "inventory.max_bytes", "review.max_files_per_run",
+                "update.timeout_seconds"):
         v = get(cfg, key)
         if not isinstance(v, int) or isinstance(v, bool) or v < 0:
             errors.append(f"{key} 必须是非负整数")
-    for key in ("scan.ignore", "scan.categories"):
-        if not isinstance(get(cfg, key), list):
-            errors.append(f"{key} 必须是数组")
     if not isinstance(get(cfg, "capabilities.overrides"), dict):
         errors.append("capabilities.overrides 必须是对象")
+    if not isinstance(get(cfg, "guard.log"), bool):
+        errors.append("guard.log 必须是 true 或 false")
     return errors
 
 

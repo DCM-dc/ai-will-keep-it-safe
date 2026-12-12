@@ -329,7 +329,7 @@
       "id": "G-ASK-16",
       "action": "ask",
       "pattern": "\\b(mcp\\s+add|claude\\s+mcp\\s+add|codex\\s+mcp|mcode\\s+plugin|plugin\\s+install|skill\\s+install|clawhub|skills\\.sh)\\b",
-      "reason": "安装 MCP/插件/技能：必须先跑 audit-skill",
+      "reason": "安装 MCP/插件/技能：先读说明与脚本再判断",
       "scope": "segment",
       "flags": "i",
       "category": "supply"

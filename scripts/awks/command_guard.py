@@ -1,4 +1,8 @@
-"""Pre-execution guard for shell commands: ALLOW / ASK / DENY."""
+"""Reminder for shell commands: which known-dangerous patterns a command matches.
+
+This module does not decide anything. It reports ALLOW / ASK / DENY as a
+reminder level; the model and the user decide what to do.
+"""
 from __future__ import annotations
 
 import re
@@ -65,7 +69,7 @@ def evaluate(command: str, guard_rules, allowlist=None) -> dict:
 
 
 def evaluate_path(path: str) -> dict:
-    """Guard for write/edit tool calls: block writes to agent config, keys and hooks."""
+    """Reminder for write/edit tool calls to sensitive paths."""
     norm = (path or "").replace("\\", "/")
     for pat, why in SENSITIVE_PATHS:
         if re.search(pat, norm):

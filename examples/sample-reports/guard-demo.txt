@@ -1,5 +1,0 @@
-AWKS GUARD verdict=DENY ids=G-DENY-04,G-ASK-01
-  DENY  G-DENY-04   递归删除根目录/家目录/上级目录 | rm -rf ~/
-  ASK   G-ASK-01    递归删除 | rm -rf ~/
-next: do not run; use a safer form or let the user do it
-AWKS GUARD verdict=ALLOW (safe command)

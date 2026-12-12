@@ -1,7 +1,0 @@
-AWKS FINGERPRINT files=11 loc=32 langs=(none)(5),.md(3),.json(1),.py(1),.toml(1) docs=2/5 tests=no
-likely situations:
-  [0.8] S4 测试薄或缺失 — 未发现测试目录或测试文件
-  [0.6] S9 依赖管理松散 — 未发现任何锁文件（依赖版本未固定）
-review focus:
-  - 改动前先写最小回归测试；没有测试的高风险函数要人工逐行读
-  - 固定版本并提交锁文件；安装新包前确认包名真实存在

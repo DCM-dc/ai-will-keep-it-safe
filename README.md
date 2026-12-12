@@ -1,8 +1,8 @@
 # AI Will Keep It Safe
 
-**给 AI 代理用的全局安全守门技能 + 一套纯标准库的安全引擎。**
+**给 AI 代理用的安全守门技能。判断由模型做，脚本只提供目录清单、变化检测和命令提醒。**
 
-装技能前先审，做危险动作前先问，事后只查变化的部分。
+装技能前先读，危险动作前先问，之后只看变化的部分。
 
 ---
 
@@ -17,126 +17,116 @@
 - Mini Shai-Hulud（2026-04）把持久化写进 `.claude/settings.json` 的 SessionStart 钩子与 `.vscode/tasks.json` 的 `folderOpen` 任务。
 - PocketOS（2026-04）：**没有攻击者**，AI 用一个权限过宽的令牌在 9 秒内删掉生产数据库和同卷备份——尽管提示词明确禁止。
 
-完整调研见 `docs/threat-landscape.md` 与 `docs/incident-timeline.md`，来源与核实级别见 `docs/research-sources.md`。
+**结论**：提示词不是安全控制。技能继承 agent 的全部权限。没有自动检查能代替判断：外部引用可以事后替换，体积可以填充，语义劫持看起来完全正常。
 
-**结论**：提示词不是安全控制。技能继承 agent 的全部权限，扫描器不等于信任。
+完整调研见 `docs/threat-landscape.md` 与 `docs/incident-timeline.md`，来源与核实级别见 `docs/research-sources.md`。
 
 ## 这个仓库包含什么
 
 | 部分 | 内容 |
 |---|---|
-| `SKILL.md` | 技能入口：首次大筛查、日常守门、节省 token 的硬性要求 |
-| `scripts/awks/` | 引擎：扫描器、技能审计、命令守卫、仓库指纹、增量基线、报告 |
-| `data/` | 97 条文件签名、41 条命令守卫规则、25 条公开失陷指标、14 个能力域 |
-| `rules/` | 常驻规则（AGENTS.md / CLAUDE.md）、策略默认值、钩子模板 |
-| `references/` | 按需读取的短文档：安装前核对、危险操作、广告注入、提示注入等 |
-| `docs/` | 调研与设计文档：威胁全景、时间线、能力矩阵、预防方案、token 预算 |
-| `examples/` | 一个刻意恶意的样例技能与一个安全样例，用于验证检测能力 |
-| `tests/` | 32 个单元测试 |
+| `SKILL.md` | 技能入口：判断时要回答的问题、读文件的顺序、token 纪律 |
+| `references/` | 七份判断清单：装技能前、危险操作、广告注入、提示注入、仓库形态、能力域、应急 |
+| `scripts/awks/` | 引擎：目录清单、变化检测、命令提醒、配置 |
+| `scripts/update.py` | 更新检查与拉取 |
+| `config.json` | 唯一配置文件 |
+| `data/` | 41 条命令提醒规则、25 条公开失陷指标、14 个能力域 |
+| `rules/` | 常驻规则（AGENTS.md / CLAUDE.md）、钩子模板 |
+| `docs/` | 调研与设计文档（12 篇） |
+| `examples/` | 恶意样例、安全样例、判断记录样例 |
+| `tests/` | 29 个单元测试 |
 
 ## 快速开始
 
 ### 作为技能使用（推荐）
 
-    # 安装到技能目录
     python3 scripts/install_skill.py ~/.minimax/skills/ai-will-keep-it-safe
 
-    # 或在云端工作区：复制到 .skills/ 目录，会话结束时自动同步
-    python3 scripts/install_skill.py .skills/ai-will-keep-it-safe
-
-之后 AI 会在这些时刻自动使用它：安装技能/插件/MCP 之前、执行危险命令之前、改动之后。
+或在云端工作区复制到 `.skills/ai-will-keep-it-safe`，会话结束时自动同步。
 
 ### 直接运行引擎
 
-    python3 scripts/awks/__main__.py scan .              # 增量扫描
-    python3 scripts/awks/__main__.py scan --inventory .  # 列目录清单
-    python3 scripts/awks/__main__.py audit-skill <目录>  # 安装前审计
-    python3 scripts/awks/__main__.py guard "rm -rf ~/"   # 执行前评估
-    python3 scripts/awks/__main__.py fingerprint .       # 仓库画像
-    python3 scripts/awks/__main__.py explain OBFUSC-02   # 规则说明
+    python3 scripts/awks/__main__.py inventory .              # 目录清单
+    python3 scripts/awks/__main__.py inventory --changed      # 上次之后变化的文件
+    python3 scripts/awks/__main__.py guard "rm -rf ~/"        # 命令提醒（不拦截）
+    python3 scripts/awks/__main__.py config show              # 全部配置项
+    python3 scripts/awks/__main__.py update check             # 更新检查
 
-无第三方依赖，Python 3.9+ 即可。
+无第三方依赖，Python 3.9+。
 
-### 启用钩子（可选，硬约束）
+### 启用钩子提醒（可选）
 
-把 `rules/hooks.json` 合并到本机 `~/.minimax/hooks.json`，并把命令里的路径改成技能实际安装位置。钩子以用户权限运行、无沙箱，启用前请确认命令内容。详见 `rules/README.md`。
+把 `rules/hooks.json` 合并到本机 `~/.minimax/hooks.json`，并把命令里的路径改成技能实际安装位置。钩子只提醒，不拦截；它在你电脑上运行，云端会话不加载。
 
-## 三个工作流
+## 五个工作流
 
-**一、首次大筛查（只做一次）**
+**零、每次会话开头**：`update check`，按 `config.json` 的 `whats_new`（`always` / `ask_me` / `no`，默认 `no`）处理。
 
-1. `scan --inventory` 列目录 → 用 ask_user 让用户选择检查范围（不替用户决定）
-2. `scan <选中目录> --full` + `fingerprint`
-3. 对每个已装技能跑 `audit-skill`，人工读一遍规则文件与钩子配置
-4. 汇报（≤30 行）、记录误报、把 `rules/AGENTS.md` 追加到项目规则文件
+**一、首次大筛查**：`inventory` 列目录 → 问用户要读哪些 → 按顺序读规则文件、钩子、依赖清单、脚本入口 → 回答十个问题 → 汇报并写进 `.awks/review.md`。
 
-**二、日常守门（每次都做，很快）**
+**二、装技能前**：读 `SKILL.md`、脚本、安装说明，回答七个问题，给结论，写进 `.awks/skill-verdicts.json`。
 
-- 装技能前：`audit-skill` → PASS / REVIEW / BLOCK
-- 危险操作前：`guard "<命令>"` → ALLOW / ASK / DENY
-- 改动后：`scan`（增量，通常 2 秒内、输出几行）
+**三、危险操作前**：`guard` 给提醒，你回答四个问题（改什么、能否撤销、有没有更窄的写法、用户是否明确要求），ASK 与 DENY 级先问用户。
 
-**三、应急**
-
-停用 → 保留证据 → 轮换凭据 → 清理持久化 → 复盘。见 `references/incident-playbook.md`。
+**四、改动之后**：`inventory --changed` 列出变化的文件，只读这些。
 
 ## 引擎能力
 
-| 命令 | 作用 | 输出 |
-|---|---|---|
-| `scan` | 签名扫描：隐藏指令、外发、凭据、持久化、破坏性操作、混淆、供应链、广告、提权、遥测、硬编码密钥、逃逸 | 摘要 + `.awks/report.md` |
-| `audit-skill` | 技能审计：能力推断、描述与行为是否一致、外部域名、失陷指标、评分与三档结论 | 摘要 |
-| `guard` | 命令评估：按整条命令与分段分别匹配，DENY 优先于 ASK 优先于 ALLOW；另有敏感路径守卫 | 1–5 行 |
-| `fingerprint` | 仓库画像：十种"AI 写的仓库"情况 + 审查重点 | 摘要 |
-| `state` | 基线：文件哈希与发现缓存（增量）、误报记录 | 1 行 |
-| `explain / rules / indicators / capabilities` | 查询规则、失陷指标、能力域 | 列表 |
+| 命令 | 作用 |
+|---|---|
+| `inventory [路径...]` | 目录、文件数、体积、主要扩展名 |
+| `inventory --changed` | 新增、变更、删除的文件，并更新记录 |
+| `guard "<命令>"` | 匹配危险模式时提醒；退出码恒为 0 |
+| `config show/set/validate` | 唯一配置入口 |
+| `update check/apply/status` | 更新检查与拉取 |
+| `rules` / `indicators` / `capabilities` | 提醒规则、失陷指标、能力域 |
 
 ## 设计原则
 
-1. **脚本读文件，模型读结论。** 摘要固定行宽、最多 12 条发现；细节按需查。
-2. **增量优先。** 未变化的文件不重扫，直接复用缓存。
-3. **不替用户决定。** 首次筛查的范围由用户选；ASK 永远先问。
-4. **软硬互补。** 技能负责判断与解释，钩子负责兜底拦截。
-5. **脱敏。** 密钥、长令牌、邮箱在进入上下文前就被遮蔽。
-6. **可审阅。** 规则是数据文件，引擎无网络调用、无第三方依赖。
+1. **判断在模型，不在正则。** 签名会误报也会漏报；语义劫持靠的是自然语言。
+2. **证据优先。** 每个判断给文件:行或用户原话。
+3. **提醒不拦截。** 守卫只说"这条命令匹配了什么"，做不做由模型和用户决定。
+4. **只读变化的部分。** 哈希记录让每轮只看新增和改动的文件。
+5. **一个配置文件。** 所有可配置项都在 `config.json`。
+6. **可审阅。** 引擎无第三方依赖、不联网。
 
 ## 仓库结构
 
     ai-will-keep-it-safe/
-    ├── SKILL.md                  技能入口
-    ├── config.json                唯一配置文件（所有可配置项）
-    ├── VERSION.json               版本号（更新脚本用）
+    ├── SKILL.md                  技能入口（提示词）
+    ├── config.json               唯一配置文件
+    ├── VERSION.json              版本号
     ├── README.md  LICENSE  CHANGELOG.md  CONTRIBUTING.md  SECURITY.md  CODE_OF_CONDUCT.md
-    ├── Makefile  pyproject.toml  .awksignore
-    ├── .github/                  CI、安全扫描、发布、Issue/PR 模板
-    ├── data/                     signatures / guard-rules / denylist / allowlist / capability-matrix
-    ├── docs/                     调研与设计文档（13 篇）
-    ├── examples/                 unsafe-skill（刻意恶意）/ safe-skill / sample-reports
-    ├── references/               按需读取的短文档（7 篇）
+    ├── Makefile  pyproject.toml
+    ├── .github/                  CI、发布、Issue/PR 模板
+    ├── data/                     guard-rules / denylist / allowlist / capability-matrix
+    ├── docs/                     调研与设计文档
+    ├── examples/                 unsafe-skill / safe-skill / 判断记录样例
+    ├── references/               七份判断清单
     ├── rules/                    AGENTS.md / CLAUDE.md / hooks.json
     ├── scripts/
-    │   ├── awks/                 引擎（util / signatures / scanner / skill_auditor / command_guard / fingerprint / baseline / report / cli）
-    │   ├── hook_pretooluse.py    钩子入口
-    │   ├── update.py              更新检查与拉取
-    │   └── install_skill.py      安装脚本
-    ├── state/                    状态文件样例与说明
+    │   ├── awks/                 引擎（util / rules / inventory / command_guard / config / cli）
+    │   ├── hook_pretooluse.py    钩子入口（只提醒）
+    │   ├── install_skill.py      安装脚本
+    │   └── update.py             更新检查与拉取
     ├── tests/                    单元测试与夹具
-    └── tools/                    gen_data.py / gen_docs.py（数据与目录的生成器）
+    └── tools/                    gen_data.py / gen_docs.py
 
 ## 限制（如实说明）
 
-- 签名匹配**会误报也会漏报**：文档里提到"广告"会命中，新型攻击没有签名，语义型投毒可能看起来完全正常。
-- 引擎**不替代**权限边界、独立备份、短期令牌与人工审批——PocketOS 的教训是这些才是损失上限的决定因素。
-- 钩子文件在用户电脑上，云端会话不加载。
-- 调研数字的核实级别不同，`docs/research-sources.md` 逐条标注了 A/B/C 三档。
+- 模型会判断错：内容可以写得看起来无害，正常代码也可能被当成恶意。所以高危结论要带证据，危险动作要用户确认。
+- 命令守卫拦不住任何东西。
+- 读文件消耗 token；每轮有上限（`review.max_files_per_run`，默认 30）。
+- 钩子只提醒，而且云端会话不加载。
 
 ## 开发
 
     make help        # 列出所有目标
     make data        # 由 tools/gen_data.py 生成 data/*.json
     make docs        # 由 tools/gen_docs.py 生成 docs 目录文档
-    make test        # 32 个单元测试
-    make scan        # 自扫描（范围见 .awksignore：含攻击特征字符串的文件被排除）
+    make test        # 29 个单元测试
+    make inventory   # 本仓库的目录清单
+    make guard-demo  # 几条示例命令的提醒
 
 ## 许可
 

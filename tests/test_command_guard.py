@@ -2,7 +2,7 @@ import json
 import unittest
 from pathlib import Path
 
-from awks import command_guard, signatures
+from awks import command_guard, rules
 
 CASES = json.loads((Path(__file__).parent / "fixtures" / "guard-cases.json").read_text(encoding="utf-8"))
 
@@ -10,8 +10,8 @@ CASES = json.loads((Path(__file__).parent / "fixtures" / "guard-cases.json").rea
 class GuardTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.rules = signatures.load_guard_rules()
-        cls.allow = signatures.load_allowlist()
+        cls.rules = rules.load_guard_rules()
+        cls.allow = rules.load_allowlist()
 
     def check(self, cmd, expected):
         g = command_guard.evaluate(cmd, self.rules, self.allow)

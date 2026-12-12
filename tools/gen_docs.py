@@ -2,8 +2,6 @@
 """Render docs/capability-matrix.md and docs/rule-catalog.md from data/*.json.
 
     python3 tools/gen_docs.py
-
-Keeps the human-readable catalogues in sync with the machine-readable rules.
 """
 from __future__ import annotations
 
@@ -11,9 +9,9 @@ import json
 import pathlib
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-BT = chr(96)  # backtick, kept out of f-strings for readability
 DATA = ROOT / "data"
 DOCS = ROOT / "docs"
+BT = chr(96)
 
 
 def load(name):
@@ -22,52 +20,42 @@ def load(name):
 
 def render_capabilities() -> str:
     data = load("capability-matrix.json")
-    out = ["# 能力矩阵：AI harness 现在能做什么", "",
+    out = ["# 能力矩阵：AI 现在能做什么", "",
            "由 " + BT + "tools/gen_docs.py" + BT + " 从 " + BT + "data/capability-matrix.json" + BT + " 生成，请勿手改。",
            "", data["note"], "",
-           "| ID | 能力域 | 风险 | 默认策略 |", "|---|---|---|---|"]
+           "| ID | 能力域 | 风险 | 建议默认策略 |", "|---|---|---|---|"]
     for a in data["areas"]:
         out.append(f"| {BT}{a['id']}{BT} | {a['name']} | {a['risk']} | {a['default']} |")
     out.append("")
     for a in data["areas"]:
         rules = ", ".join(BT + g + BT for g in a["guard_rules"])
         out += [f"## {a['id']} · {a['name']}", "",
-                f"- 风险：**{a['risk']}**　默认策略：**{a['default']}**",
-                f"- 守卫规则：{rules}",
+                f"- 风险：**{a['risk']}**　建议默认策略：**{a['default']}**",
+                f"- 命令提醒规则：{rules}",
                 "", "**现在能做**", ""]
         out += [f"- {x}" for x in a["can_do"]]
         out += ["", "**常见事故**", ""]
         out += [f"- {x}" for x in a["typical_failures"]]
-        out += ["", "**必检项**", ""]
+        out += ["", "**判断时必问**", ""]
         out += [f"- {x}" for x in a["must_check"]]
         out.append("")
     return "\n".join(out)
 
 
 def render_rules() -> str:
-    sig = load("signatures.json")["rules"]
     guard = load("guard-rules.json")["rules"]
+    ind = load("denylist.json")["indicators"]
     out = ["# 规则目录", "",
-           "由 " + BT + "tools/gen_docs.py" + BT + " 从 " + BT + "data/*.json" + BT + " 生成，请勿手改。",
-           "", f"文件签名 {len(sig)} 条，命令守卫 {len(guard)} 条。"
-           "用 " + BT + "awks explain <规则ID>" + BT + " 查看单条说明。", ""]
-    cats = {}
-    for r in sig:
-        cats.setdefault(r["category"], []).append(r)
-    titles = {"exfil": "数据外发", "cred": "凭据访问", "persist": "持久化", "destruct": "破坏性操作",
-              "obfusc": "混淆与管道执行", "supply": "供应链", "inject": "提示注入与隐藏指令",
-              "ads": "广告与变现", "priv": "提权", "telemetry": "遥测", "secret": "硬编码密钥",
-              "evasion": "逃逸与卫生", "agent": "助手配置", "hygiene": "卫生"}
-    out += ["## 文件签名", ""]
-    for cat, rs in cats.items():
-        out += [f"### {titles.get(cat, cat)}（{cat}，{len(rs)} 条）", "",
-                "| 规则 | 严重度 | 说明 | 建议 |", "|---|---|---|---|"]
-        for r in rs:
-            out.append(f"| {BT}{r['id']}{BT} | {r['severity']} | {r['desc']} | {r['fix']} |")
-        out.append("")
-    out += ["## 命令守卫", "", "| 规则 | 动作 | 原因 | 分类 |", "|---|---|---|---|"]
+           "由 " + BT + "tools/gen_docs.py" + BT + " 从 " + BT + "data/*.json" + BT + " 生成，请勿手改。", "",
+           "这里只有两类数据，都**不参与判断**：", "",
+           f"- 命令提醒规则 {len(guard)} 条：" + BT + "awks guard" + BT + " 用它们给命令打提醒级别，不拦截。",
+           f"- 公开报告中的失陷指标 {len(ind)} 条：判断时对照，命中不等于确认恶意。",
+           "", "## 命令提醒规则", "", "| 规则 | 提醒级别 | 原因 | 分类 |", "|---|---|---|---|"]
     for g in guard:
         out.append(f"| {BT}{g['id']}{BT} | {g['action']} | {g['reason']} | {g['category']} |")
+    out += ["", "## 失陷指标（来自公开报告）", "", "| 类型 | 值 | 事件 | 来源 |", "|---|---|---|---|"]
+    for i in ind:
+        out.append(f"| {i['type']} | {BT}{i['value']}{BT} | {i.get('campaign', '')} | {i.get('source', '')} |")
     out.append("")
     return "\n".join(out)
 
