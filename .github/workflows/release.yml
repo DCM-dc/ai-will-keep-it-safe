@@ -21,7 +21,7 @@ jobs:
           cp -r SKILL.md scripts data references rules dist/ai-will-keep-it-safe/
           find dist -name __pycache__ -type d -prune -exec rm -rf {} +
           cd dist && tar -czf ai-will-keep-it-safe.tar.gz ai-will-keep-it-safe
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: ai-will-keep-it-safe
           path: dist/ai-will-keep-it-safe.tar.gz
